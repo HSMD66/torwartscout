@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10243a">
+<title>TorwartScout</title>
+<style>
+:root {
+  --bg:#eef2f6; --dark:#10243a; --blue:#1769aa;
+  --red:#d52b35; --green:#16834a; --white:#fff;
+}
+* { box-sizing:border-box; }
+body {
+  margin:0; font-family:Arial,sans-serif;
+  background:var(--bg); color:#172536;
+}
+header {
+  background:var(--dark); color:white;
+  padding:15px 20px; display:flex;
+  justify-content:space-between; align-items:center;
+  gap:12px; flex-wrap:wrap;
+}
+header h1 { margin:0; font-size:24px; }
+header small { color:#b9c9d8; }
+main { max-width:1200px; margin:auto; padding:16px; }
+.panel {
+  background:white; border-radius:12px;
+  padding:16px; margin-bottom:15px;
+  box-shadow:0 2px 8px #0000000c;
+}
+h2 { font-size:19px; margin:0 0 12px; }
+h3 { font-size:16px; margin:12px 0 8px; }
+button, input, select {
+  font:inherit; border-radius:8px;
+}
+button {
+  border:0; padding:11px 14px; cursor:pointer;
+  background:#e5edf5; color:#172536; font-weight:bold;
+}
+button.primary { background:var(--blue); color:white; }
+button.danger { background:#fbe4e5; color:#a51e28; }
+button:active { transform:scale(.98); }
+input,select {
+  padding:10px; border:1px solid #cbd5df;
+  background:white; max-width:100%;
+}
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.players { display:flex; flex-wrap:wrap; gap:8px; }
+.player {
+  min-width:52px; height:52px; border-radius:50%;
+  background:#dce7f1; border:2px solid transparent;
+}
+.player.selected { background:var(--dark); color:white; border-color:#54a9ed; }
+.choice { background:#e8eef4; }
+.choice.selected { background:var(--blue); color:white; }
+.grid {
+  display:grid; grid-template-columns:repeat(3,1fr);
+  gap:5px; max-width:440px;
+}
+.zone {
+  min-height:75px; border:2px solid #d5dce4;
+  border-radius:7px; background:#f7f9fb;
+  font-size:14px;
+}
+.zone.selected { outline:3px solid var(--blue); }
+.goal {
+  display:grid; grid-template-columns:repeat(3,1fr);
+  gap:5px; max-width:440px;
+}
+.goal div {
+  min-height:70px; border:1px solid #aeb9c4;
+  border-radius:6px; display:flex; align-items:center;
+  justify-content:center; text-align:center;
+  font-weight:bold; font-size:13px;
+}
+.stats {
+  display:grid; grid-template-columns:repeat(4,1fr);
+  gap:8px;
+}
+.stat {
+  padding:12px; background:#f0f4f8;
+  border-radius:8px; text-align:center;
+}
+.stat strong { display:block; font-size:24px; margin-top:4px; }
+.muted { color:#667789; font-size:13px; }
+#message { color:var(--green); font-weight:bold; min-height:22px; }
+table { border-collapse:collapse; width:100%; font-size:14px; }
+td,th { padding:8px; border-bottom:1px solid #e3e8ed; text-align:left; }
+.scroll { overflow-x:auto; }
+@media(max-width:600px) {
+  main { padding:9px; }
+  .stats { grid-template-columns:repeat(2,1fr); }
+  .zone { min-height:65px; }
+  header h1 { font-size:21px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>TorwartScout</h1>
+    <small>Digitale Handball-Torwartanalyse</small>
+  </div>
+  <div id="gameLabel">Spiel läuft</div>
+</header>
+
+<main>
+<section class="panel">
+  <h2>Spielverwaltung</h2>
+  <div class="row">
+    <input id="gameName" placeholder="Spiel / Gegner" value="Neues Spiel">
+    <button class="primary" onclick="saveGameName()">Spielname übernehmen</button>
+    <button onclick="exportCSV()">Daten als CSV exportieren</button>
+  </div>
+  <p class="muted">Die Eingaben werden automatisch auf diesem Gerät gespeichert.</p>
+</section>
+
+<section class="panel">
+  <h2>1. Werfer auswählen</h2>
+  <div class="row">
+    <input id="playerNumber" type="number" min="1" max="99" placeholder="Nr. 1–99">
+    <button class="primary" onclick="addPlayer()">Spieler hinzufügen</button>
+  </div>
+  <div class="players" id="players" style="margin-top:12px"></div>
+  <p class="muted">Nach einem Tor bleibt der ausgewählte Werfer aktiv.</p>
+</section>
+
+<section class="panel">
+  <h2>2. Wurfbereich auswählen</h2>
+  <div class="row" id="positions">
+    <button class="choice" data-value="LA">LA</button>
+    <button class="choice" data-value="RL">RL</button>
+    <button class="choice" data-value="RM">RM</button>
+    <button class="choice" data-value="RR">RR</button>
+    <button class="choice" data-value="RA">RA</button>
+    <button class="choice" data-value="KM">KM</button>
+    <button class="choice" data-value="7 m">7 m</button>
+  </div>
+  <h3>Besonderheit</h3>
+  <label><input id="breakthrough" type="checkbox"> Durchbruch zum Kreis</label>
+</section>
+
+<section class="panel">
+  <h2>3. Zielzone im Tor auswählen</h2>
+  <div class="grid" id="zones">
+    <button class="zone" data-value="Oben links">Oben links</button>
+    <button class="zone" data-value="Oben Mitte">Oben Mitte</button>
+    <button class="zone" data-value="Oben rechts">Oben rechts</button>
+    <button class="zone" data-value="Mitte links">Mitte links</button>
+    <button class="zone" data-value="Mitte">Mitte</button>
+    <button class="zone" data-value="Mitte rechts">Mitte rechts</button>
+    <button class="zone" data-value="Unten links">Unten links</button>
+    <button class="zone" data-value="Unten Mitte">Unten Mitte</button>
+    <button class="zone" data-value="Unten rechts">Unten rechts</button>
+  </div>
+  <p class="muted">Bei Ballverlust oder Abwehrblock ist keine Zielzone erforderlich.</p>
+</section>
+
+<section class="panel">
+  <h2>4. Angriffsergebnis erfassen</h2>
+  <div class="row" id="results">
+    <button class="choice" data-value="Tor">Tor</button>
+    <button class="choice" data-value="Parade">Parade</button>
+    <button class="choice" data-value="Vorbei">Vorbei</button>
+    <button class="choice" data-value="Holztreffer">Pfosten / Latte</button>
+    <button class="choice" data-value="Abwehrblock">Abwehrblock</button>
+    <button class="choice" data-value="Ballverlust">Ballverlust</button>
+  </div>
+  <div id="dhbArea" style="display:none;margin-top:14px">
+    <h3>War die Parade DHB-konform?</h3>
+    <div class="row">
+      <button class="choice" data-dhb="DHB">DHB</button>
+      <button class="choice" data-dhb="Non-DHB">Non-DHB</button>
+    </div>
+  </div>
+  <div class="row" style="margin-top:15px">
+    <button class="primary" onclick="recordShot()">Angriff speichern</button>
+    <span id="message"></span>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>5. Auswertung</h2>
+  <div class="stats" id="stats"></div>
+  <h3>Torverteilung – Gegentore</h3>
+  <div class="goal" id="goalMap"></div>
+  <h3>Paradenverteilung</h3>
+  <div class="goal" id="saveMap"></div>
+  <p class="muted">Je kräftiger die Farbe, desto häufiger das Ereignis im jeweiligen Segment.</p>
+</section>
+
+<section class="panel">
+  <h2>6. Spielerübersicht</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr>
+        <th>Spieler</th><th>Würfe</th><th>Tore</th>
+        <th>Paraden</th><th>Gesamtquote</th><th>DHB-Quote</th>
+      </tr></thead>
+      <tbody id="playerStats"></tbody>
+    </table>
+  </div>
+</section>
+
+<section class="panel">
+  <h2>7. Erfasste Angriffe</h2>
+  <div class="row">
+    <button class="danger" onclick="undoLast()">Letzten Angriff rückgängig</button>
+    <button class="danger" onclick="clearGame()">Spiel zurücksetzen</button>
+  </div>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Nr.</th><th>Werfer</th><th>Bereich</th><th>Besonderheit</th><th>Zielzone</th><th>Ergebnis</th><th>DHB</th></tr></thead>
+      <tbody id="shotList"></tbody>
+    </table>
+  </div>
+</section>
+</main>
+
+<script>
+const KEY = "torwartscout_v1";
+let data = { game:"Neues Spiel", players:[], shots:[] };
+let selectedPlayer = null;
+let position = "";
+let zone = "";
+let result = "";
+let dhb = "";
+
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (saved) data = saved;
+} catch(e) {}
+
+function save() {
+  localStorage.setItem(KEY, JSON.stringify(data));
+}
+function saveGameName() {
+  data.game = document.getElementById("gameName").value.trim() || "Neues Spiel";
+  save(); render();
+}
+function addPlayer() {
+  const field = document.getElementById("playerNumber");
+  const n = Number(field.value);
+  if (!Number.isInteger(n) || n < 1 || n > 99) return alert("Bitte eine Nummer von 1 bis 99 eingeben.");
+  if (data.players.includes(n)) return alert("Diese Spielernummer gibt es bereits.");
+  if (data.players.length >= 16) return alert("Es sind maximal 16 Spieler möglich.");
+  data.players.push(n);
+  selectedPlayer = n;
+  field.value = "";
+  save(); render();
+}
+function choose(group, value, stateName) {
+  if (stateName === "position") position = value;
+  if (stateName === "zone") zone = value;
+  if (stateName === "result") {
+    result = value;
+    dhb = "";
+    document.getElementById("dhbArea").style.display = value === "Parade" ? "block" : "none";
+  }
+  if (stateName === "dhb") dhb = value;
+  document.querySelectorAll("#" + group + " button").forEach(b =>
+    b.classList.toggle("selected", b.dataset.value === value)
+  );
+  if (stateName === "dhb") {
+    document.querySelectorAll("[data-dhb]").forEach(b =>
+      b.classList.toggle("selected", b.dataset.dhb === value)
+    );
+  }
+}
+document.querySelectorAll("#positions button").forEach(b =>
+  b.onclick = () => choose("positions", b.dataset.value, "position")
+);
+document.querySelectorAll("#zones button").forEach(b =>
+  b.onclick = () => choose("zones", b.dataset.value, "zone")
+);
+document.querySelectorAll("#results button").forEach(b =>
+  b.onclick = () => choose("results", b.dataset.value, "result")
+);
+document.querySelectorAll("[data-dhb]").forEach(b =>
+  b.onclick = () => choose("dhbArea", b.dataset.dhb, "dhb")
+);
+
+function recordShot() {
+  if (selectedPlayer === null) return alert("Bitte zuerst einen Werfer auswählen.");
+  if (!position) return alert("Bitte den Wurfbereich auswählen.");
+  if (!result) return alert("Bitte das Angriffsergebnis auswählen.");
+  if (result === "Parade" && !dhb) return alert("Bitte DHB oder Non-DHB auswählen.");
+  if (["Tor","Parade","Vorbei","Holztreffer"].includes(result) && !zone)
+    return alert("Bitte die Zielzone auswählen.");
+
+  data.shots.push({
+    player:selectedPlayer, position, zone,
+    breakthrough:document.getElementById("breakthrough").checked,
+    result, dhb, time:new Date().toISOString()
+  });
+  save();
+  document.getElementById("message").textContent = "Angriff gespeichert!";
+  setTimeout(() => document.getElementById("message").textContent = "", 1800);
+  position = ""; zone = ""; result = ""; dhb = "";
+  document.getElementById("breakthrough").checked = false;
+  document.querySelectorAll(".choice,.zone").forEach(b => b.classList.remove("selected"));
+  document.getElementById("dhbArea").style.display = "none";
+  render();
+}
+function undoLast() {
+  if (!data.shots.length) return;
+  data.shots.pop(); save(); render();
+}
+function clearGame() {
+  if (!confirm("Wirklich alle Spieler und Angriffe dieses Spiels löschen?")) return;
+  data.players = []; data.shots = []; selectedPlayer = null;
+  save(); render();
+}
+function percent(a,b) { return b ? (100*a/b).toFixed(1)+" %" : "–"; }
+function renderMap(elementId, type) {
+  const counts = Array(9).fill(0);
+  const names = ["Oben links","Oben Mitte","Oben rechts","Mitte links","Mitte","Mitte rechts","Unten links","Unten Mitte","Unten rechts"];
+  data.shots.filter(s => s.result === type).forEach(s => {
+    const i = names.indexOf(s.zone);
+    if (i >= 0) counts[i]++;
+  });
+  const max = Math.max(1,...counts);
+  document.getElementById(elementId).innerHTML = counts.map((n,i) => {
+    const intensity = n ? Math.round(25 + 75*n/max) : 0;
+    const color = type === "Tor"
+      ? `rgba(213,43,53,${intensity/100})`
+      : `rgba(22,131,74,${intensity/100})`;
+    return `<div style="background:${color};color:${intensity>55?"white":"#172536"}">${names[i]}<br>${n} ${type === "Tor"?"Tore":"Paraden"}</div>`;
+  }).join("");
+}
+function render() {
+  document.getElementById("gameLabel").textContent = data.game;
+  document.getElementById("gameName").value = data.game;
+  document.getElementById("players").innerHTML = data.players.map(n =>
+    `<button class="player ${selectedPlayer===n?"selected":""}" onclick="selectedPlayer=${n};render()">${n}</button>`
+  ).join("");
+  const shots = data.shots;
+  const goals = shots.filter(s=>s.result==="Tor").length;
+  const saves = shots.filter(s=>s.result==="Parade").length;
+  const dhbSaves = shots.filter(s=>s.result==="Parade" && s.dhb==="DHB").length;
+  const total = goals+saves;
+  const dhbTotal = goals+dhbSaves;
+  const attacks = shots.length;
+  document.getElementById("stats").innerHTML = [
+    ["Angriffe",attacks],["Gegentore",goals],
+    ["Paraden",saves],["Gesamtquote",percent(saves,total)],
+    ["DHB-Paraden",dhbSaves],["DHB-Quote",percent(dhbSaves,dhbTotal)],
+    ["Holztreffer",shots.filter(s=>s.result==="Holztreffer").length],
+    ["Abwehrblocks",shots.filter(s=>s.result==="Abwehrblock").length]
+  ].map(([label,value])=>`<div class="stat">${label}<strong>${value}</strong></div>`).join("");
+  renderMap("goalMap","Tor");
+  renderMap("saveMap","Parade");
+  document.getElementById("playerStats").innerHTML = data.players.map(n => {
+    const p = shots.filter(s=>s.player===n);
+    const g = p.filter(s=>s.result==="Tor").length;
+    const sv = p.filter(s=>s.result==="Parade").length;
+    const ds = p.filter(s=>s.result==="Parade" && s.dhb==="DHB").length;
+    return `<tr><td>${n}</td><td>${p.length}</td><td>${g}</td><td>${sv}</td><td>${percent(sv,g+sv)}</td><td>${percent(ds,g+ds)}</td></tr>`;
+  }).join("");
+  document.getElementById("shotList").innerHTML = shots.map((s,i) =>
+    `<tr><td>${i+1}</td><td>${s.player}</td><td>${s.position}</td><td>${s.breakthrough?"Durchbruch zum Kreis":"–"}</td><td>${s.zone||"–"}</td><td>${s.result}</td><td>${s.dhb||"–"}</td></tr>`
+  ).reverse().join("");
+}
+function exportCSV() {
+  const rows = [["Werfer","Wurfbereich","Durchbruch","Zielzone","Ergebnis","DHB-Einstufung"],
+    ...data.shots.map(s=>[s.player,s.position,s.breakthrough?"Ja":"Nein",s.zone,s.result,s.dhb])];
+  const csv = rows.map(r=>r.map(v=>'"'+String(v??"").replaceAll('"','""')+'"').join(";")).join("\n");
+  const blob = new Blob(["\ufeff"+csv],{type:"text/csv;charset=utf-8"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "TorwartScout-Spiel.csv"; a.click();
+  URL.revokeObjectURL(url);
+}
+render();
+</script>
+</body>
+</html>
